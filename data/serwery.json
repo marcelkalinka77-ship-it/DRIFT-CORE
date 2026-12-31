@@ -1,0 +1,14 @@
+[
+  {
+    "id": "przelecz",
+    "name": "Biała Przełęcz",
+    "max": 16,
+    "road": 0
+  },
+  {
+    "id": "lesny",
+    "name": "Leśny Trakt",
+    "max": 16,
+    "road": 1
+  }
+]
