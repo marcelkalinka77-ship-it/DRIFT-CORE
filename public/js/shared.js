@@ -1,0 +1,24 @@
+import * as THREE from 'three';
+export { THREE };
+// wspólne parametry shaderów
+export const U = { time: { value: 0 }, sun: { value: new THREE.Vector3(-.45, .62, .3).normalize() }, wind: { value: new THREE.Vector3(3, 0, 1) }, gust: { value: 0 }, sparkle: { value: 1 }, sunC: { value: new THREE.Color() }, detail: { value: 1 }, carInv: { value: new THREE.Matrix4() }, inside: { value: 0 } };
+export function canvas(w, h, f) { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d', { willReadFrequently: false }), w, h); return c; }
+export function ctex(c, o = {}) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return Object.assign(t, o); }
+const ph = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const pn = (x, y, p) => { const i = Math.floor(x), j = Math.floor(y), m = v => ((v % p) + p) % p; let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); const a = ph(m(i), m(j)), b = ph(m(i + 1), m(j)), c = ph(m(i), m(j + 1)), d = ph(m(i + 1), m(j + 1)); return a + (b - a) * f + (c - a) * g + (a - b - c + d) * f * g; };
+// kafelkowa tekstura śniegu: rg = normalna, b = wysokość, a = drobne ziarno. Szum gradientowy z zawijaniem, więc bez siatki i łusek.
+export function snowTexture(N = 512) {
+  const gr = new Float32Array(131072); for (let i = 0; i < 65536; i++) { const a = ph(i % 256 + .37, (i >> 8) + .71) * 6.28318; gr[i * 2] = Math.cos(a); gr[i * 2 + 1] = Math.sin(a); }
+  const gn = (x, y, p, o) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, m = v => ((v % p) + p) % p, G = (a, b, u, v) => { const k = ((m(a) * 73 + o * 37 & 255) | ((m(b) * 151 + o * 91 + m(a) * 7 & 255) << 8)) * 2; return gr[k] * u + gr[k + 1] * v; }, u = f * f * f * (f * (f * 6 - 15) + 10), v = g * g * g * (g * (g * 6 - 15) + 10), a = G(i, j, f, g), b = G(i + 1, j, f - 1, g), c = G(i, j + 1, f, g - 1), d = G(i + 1, j + 1, f - 1, g - 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+  const h = new Float32Array(N * N); let lo = 9, hi = -9; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N, v = y / N, wx = gn(u * 6, v * 6, 6, 1) * .05 + gn(u * 17, v * 17, 17, 2) * .014, wy = gn(u * 6, v * 6, 6, 3) * .05 + gn(u * 17, v * 17, 17, 4) * .014; let s = 0, a = .62; [4, 9, 19, 38, 79, 150].forEach((p, k) => { const q = gn((u + wx) * p, (v + wy) * p, p, 5 + k); s += a * (k === 2 || k === 3 ? .5 * q + .42 * (.28 - Math.abs(q)) : q); a *= .6; }); h[y * N + x] = s; if (s < lo) lo = s; if (s > hi) hi = s; }
+  { let m = 0, q = 0; for (const v of h) m += v; m /= h.length; for (const v of h) q += (v - m) ** 2; q = Math.sqrt(q / h.length); for (let i = 0; i < h.length; i++) h[i] = .5 + (h[i] - m) / q * .125; }
+  const d = new Uint8Array(N * N * 4), w = v => (v + N) % N;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x, dx = h[y * N + w(x - 1)] - h[y * N + w(x + 1)], dy = h[w(y - 1) * N + x] - h[w(y + 1) * N + x]; d[i * 4] = Math.max(0, Math.min(255, 128 + dx * 620)); d[i * 4 + 1] = Math.max(0, Math.min(255, 128 + dy * 620)); d[i * 4 + 2] = Math.max(0, Math.min(255, (h[i] - .5) * 380 + 128)); d[i * 4 + 3] = Math.random() * 255; }
+  const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+}
+export const puff = ctex(canvas(128, 128, (x, w) => { const im = x.createImageData(w, w); for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const u = i / w - .5, v = j / w - .5, r = Math.hypot(u, v) * 2, n = pn(i / w * 6, j / w * 6, 64) * .6 + pn(i / w * 14, j / w * 14, 64) * .4, a = Math.max(0, 1 - r) ** 1.4 * (.35 + n); im.data.set([255, 255, 255, Math.min(255, a * 300)], (j * w + i) * 4); } x.putImageData(im, 0, 0); }));
+export const mergeGeo = list => { // łączy geometrie {position,normal,uv,color?} z indeksami
+  let n = 0, m = 0; for (const g of list) { n += g.p.length / 3; m += g.i.length; } const p = new Float32Array(n * 3), nn = new Float32Array(n * 3), uv = new Float32Array(n * 2), c = new Float32Array(n * 3), ix = new Uint32Array(m); let a = 0, b = 0;
+  for (const g of list) { p.set(g.p, a * 3); nn.set(g.n, a * 3); uv.set(g.u, a * 2); c.set(g.c, a * 3); for (let k = 0; k < g.i.length; k++) ix[b + k] = g.i[k] + a; a += g.p.length / 3; b += g.i.length; }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(p, 3)); o.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); o.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); o.setAttribute('color', new THREE.BufferAttribute(c, 3)); o.setIndex(new THREE.BufferAttribute(ix, 1)); return o;
+};
