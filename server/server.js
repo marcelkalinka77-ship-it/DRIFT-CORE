@@ -4,7 +4,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 const { WebSocketServer } = require('ws');
 
 const PORT = Number(process.env.PORT) || 10000;
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = '0.0.0.0';
 const ROOT = path.resolve(__dirname, '..', 'public');
 const DATA = path.resolve(process.env.DZ_DATA || path.join(__dirname, '..', 'data'));
 fs.mkdirSync(DATA, { recursive: true });
